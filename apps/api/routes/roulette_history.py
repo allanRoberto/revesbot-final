@@ -49,17 +49,23 @@ def _serialize_history_item(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _html_response(request: Request, slug: str, filters: dict[str, Any] | None = None):
+def _html_response(
+    request: Request,
+    slug: str,
+    filters: dict[str, Any] | None = None,
+    template: str = "history_minimal.html",
+    version: str | None = None,
+):
     roulette = ACTIVE_ROULETTE_BY_SLUG.get(slug, {"slug": slug, "name": slug})
     return templates.TemplateResponse(
         request=request,
-        name="history_minimal.html",
+        name=template,
         context={
             "slug": slug,
             "roulette": roulette,
             "all_roulettes": ACTIVE_ROULETTES,
             "filters": filters or {},
-            "asset_version": asset_version,
+            "asset_version": version or asset_version,
         },
     )
 
@@ -190,6 +196,21 @@ async def get_history(slug: str, request: Request, limit: int = 2_000):
 
     items = [_serialize_history_item(doc) for doc in docs]
     return {"results": [item["value"] for item in items], "items": items}
+
+
+@router.get("/history-context/{slug}")
+async def get_history_context_page(slug: str, request: Request):
+    _validate_slug(slug)
+    version = str(int(max(
+        (api_dir / path).stat().st_mtime
+        for path in (
+            "static/js/pages/history-context.js",
+            "static/js/components/context-analysis.js",
+            "static/css/pages/history-context.css",
+            "templates/history_context.html",
+        )
+    )))
+    return _html_response(request, slug, template="history_context.html", version=version)
 
 
 @router.get("/history-app/{slug}")

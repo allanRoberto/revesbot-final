@@ -59,3 +59,22 @@ def test_get_history_detailed_serializes_object_id(monkeypatch) -> None:
     assert isinstance(result, list)
     assert result[0]["_id"] == str(docs[0]["_id"])
     assert result[0]["value"] == 19
+
+
+def test_history_context_page_renders_and_rejects_unknown_slug() -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+    app.include_router(roulette_history.router)
+    client = TestClient(app)
+    slug = next(iter(roulette_history.ACTIVE_ROULETTE_BY_SLUG))
+
+    ok = client.get(f"/history-context/{slug}")
+    assert ok.status_code == 200
+    assert 'id="analysis-content"' in ok.text
+    assert f'data-slug="{slug}"' in ok.text
+    assert f"/history-context/{slug}" in ok.text
+    assert "history-context.js" in ok.text
+
+    assert client.get("/history-context/mesa-inexistente").status_code == 404
