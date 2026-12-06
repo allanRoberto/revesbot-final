@@ -33,6 +33,7 @@ def test_minimal_api_exposes_only_expected_functional_routes() -> None:
         "/history-detailed/{slug}",
         "/history/{slug}",
         "/history-app/{slug}",
+        "/history-context/{slug}",
         "/ws",
         "/webhooks/pixgo",
         "/patterns/behavior-lab",
