@@ -7,6 +7,7 @@ const SECTORS = {
   Tiers: new Set([27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33]),
   Orphelins: new Set([1, 20, 14, 31, 9, 17, 34, 6]),
 };
+const SECTOR_SIZES = Object.fromEntries(Object.entries(SECTORS).map(([k, set]) => [k, set.size]));
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 export const PANO_GROUPS = ["Dúzia 1", "Dúzia 2", "Dúzia 3", "Coluna 1", "Coluna 2", "Coluna 3", "Baixos 1-18", "Altos 19-36", "Vermelho", "Preto", "Par", "Ímpar"];
 const ARC_SIZES = [5, 7, 9, 13];
@@ -58,6 +59,10 @@ export function analyzeContext(items, { lastCount = 3, span = 5 } = {}) {
   const n = pool.length;
 
   const sectors = Object.fromEntries(Object.entries(SECTORS).map(([k, s]) => [k, pool.filter((v) => s.has(v)).length / n]));
+  // Os setores têm tamanhos diferentes (17, 12 e 8 números). A nota usa a concentração por número
+  // do setor em relação à roda inteira (37), dividida por 3 para ficar na mesma escala das outras notas.
+  const sectorLift = Object.fromEntries(Object.entries(sectors).map(([k, share]) => [k, share / (SECTOR_SIZES[k] / 37)]));
+  const sectorScore = Object.fromEntries(Object.entries(sectorLift).map(([k, lift]) => [k, lift / 3]));
   const zero = pool.filter((v) => v === 0).length / n;
   const panoCounts = Object.fromEntries(PANO_GROUPS.map((g) => [g, 0]));
   pool.forEach((v) => panoGroups(v).forEach((g) => { panoCounts[g] += 1; }));
@@ -71,10 +76,10 @@ export function analyzeContext(items, { lastCount = 3, span = 5 } = {}) {
     const setor = Object.entries(SECTORS).find(([, s]) => s.has(x))?.[0];
     const groups = panoGroups(x);
     const panoScore = groups.length ? groups.reduce((sum, g) => sum + pano[g], 0) / groups.length : 0;
-    return { value: x, roda, setor: sectors[setor], pano: panoScore, total: (roda + sectors[setor] + panoScore) / 3, seen: occurrences.get(x) || 0 };
+    return { value: x, roda, setor: sectorScore[setor], pano: panoScore, total: (roda + sectorScore[setor] + panoScore) / 3, seen: occurrences.get(x) || 0 };
   }).sort((a, b) => b.total - a.total || a.value - b.value);
 
-  return { windows, pool, arcs: ARC_SIZES.map((k) => bestArc(pool, k)), sectors, zero, pano, ranking };
+  return { windows, pool, arcs: ARC_SIZES.map((k) => bestArc(pool, k)), sectors, sectorLift, zero, pano, ranking };
 }
 
 const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
@@ -101,14 +106,15 @@ function chipRow(values) {
   return row;
 }
 
-function barList(entries, highlightMax = true) {
-  const max = Math.max(...entries.map(([, v]) => v));
+function barList(entries, highlightMax = true, extras = {}) {
+  const max = Math.max(...entries.map(([k, v]) => extras[k]?.rank ?? v));
   const box = el("div", "ana-bars");
   entries.forEach(([label, value]) => {
-    const row = el("div", `ana-bar${highlightMax && value === max ? " ana-bar--top" : ""}`);
+    const rankValue = extras[label]?.rank ?? value;
+    const row = el("div", `ana-bar${highlightMax && rankValue === max ? " ana-bar--top" : ""}`);
     const fill = el("span", "ana-bar__fill");
     fill.style.width = `${Math.round(value * 100)}%`;
-    row.append(el("span", "ana-bar__label", label), el("span", "ana-bar__track"), el("strong", "ana-bar__value", pct(value)));
+    row.append(el("span", "ana-bar__label", label), el("span", "ana-bar__track"), el("strong", "ana-bar__value", extras[label]?.text ?? pct(value)));
     row.children[1].append(fill);
     box.append(row);
   });
@@ -157,9 +163,12 @@ export function renderAnalysis(container, items) {
     arcs.append(line);
   });
   body.append(section(`Concentração na roda (${n} números)`, arcs));
+  const sectorExtras = Object.fromEntries(Object.entries(result.sectors).map(([k, share]) => [
+    k, { rank: result.sectorLift[k], text: `${pct(share)} · ${(result.sectorLift[k]).toFixed(2).replace(".", ",")}×` },
+  ]));
   body.append(section("Setores da roda", barList([
     ...Object.entries(result.sectors), ["Zero", result.zero],
-  ])));
+  ], true, sectorExtras), el("p", "ana-note", `Porcentagem dos números e, ao lado, a concentração por número do setor (1,00× = proporcional ao tamanho: Voisins ${SECTOR_SIZES.Voisins}, Tiers ${SECTOR_SIZES.Tiers} e Orphelins ${SECTOR_SIZES.Orphelins} números). O destaque e a classificação usam esse valor.`)));
   body.append(section("Layout do pano", barList(Object.entries(result.pano))));
 
   const table = el("table", "ana-table");
@@ -177,7 +186,7 @@ export function renderAnalysis(container, items) {
   });
   table.append(thead, tbody);
   const rankingBox = section("Classificação dos 37 números", table,
-    el("p", "ana-note", "Total = média de roda (vizinhos até 2 casas), setor e pano. O zero não pertence a dúzia, coluna, cor, alto/baixo nem par/ímpar, por isso sua nota de pano é 0."));
+    el("p", "ana-note", "Total = média de roda (vizinhos até 2 casas), setor (concentração por número, já ajustada ao tamanho do setor) e pano. O zero não pertence a dúzia, coluna, cor, alto/baixo nem par/ímpar, por isso sua nota de pano é 0."));
   body.append(rankingBox);
 
   container.replaceChildren(body);
