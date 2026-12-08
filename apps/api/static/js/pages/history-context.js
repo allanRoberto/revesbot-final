@@ -3,7 +3,7 @@ import { ResultsSocket } from "../core/results-socket.js?v=3";
 import { setLiveStatus } from "../components/live-status.js?v=3";
 import { bindRoulettePicker, fillRouletteCounts } from "../components/roulette-selector.js?v=4";
 import { rouletteColor } from "../core/roulette-colors.js?v=3";
-import { renderAnalysis } from "../components/context-analysis.js?v=2";
+import { renderAnalysis } from "../components/context-analysis.js?v=3";
 
 const SPAN = 5;
 const LOAD = 2000;
